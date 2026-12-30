@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Morse Code Simulator v8 - Frequency Decode</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:Arial,Helvetica,sans-serif;background:#101820;color:#f2f2f2}
+header{background:#1f3b4d;padding:12px 16px;text-align:center;border-bottom:3px solid #ffd166}
+header h1{margin:0;font-size:1.22rem}
+main{max-width:1050px;margin:0 auto;padding:12px}
+.panel{background:#182631;border:1px solid #35556b;border-radius:12px;padding:12px;margin-bottom:12px;box-shadow:0 2px 8px rgba(0,0,0,.25)}
+.panel h2{margin:0 0 8px 0;font-size:1.05rem;color:#ffd166}
+textarea{width:100%;height:110px;resize:none;overflow-y:auto;border-radius:8px;border:1px solid #577a91;background:#0b141a;color:#fff;padding:10px;font-size:1rem;line-height:1.4}
+.outputBox,.fixedMessageBox{width:100%;min-height:70px;max-height:155px;overflow-y:auto;overflow-x:hidden;word-wrap:break-word;white-space:pre-wrap;background:#0b141a;border:1px solid #577a91;border-radius:8px;padding:10px;font-size:1.05rem}
+.controls{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center}
+button{width:136px;min-width:136px;max-width:136px;height:42px;border:none;border-radius:8px;background:#ffd166;color:#111;font-weight:bold;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+button:hover{filter:brightness(1.08)}
+button.danger{background:#ef476f;color:#fff}
+button.secondary{background:#8ecae6;color:#111}
+button.good{background:#06d6a0;color:#082018}
+label{display:inline-flex;align-items:center;gap:6px;margin-right:10px;font-size:.95rem}
+input[type=range]{width:145px}
+.status{margin-top:8px;color:#b7d7e8;min-height:22px}
+.wordWindow{text-align:center;font-size:clamp(1.7rem,7vw,4.5rem);font-weight:bold;letter-spacing:.08em;background:#071014;border:2px solid #ffd166;border-radius:14px;padding:18px 8px;min-height:105px;overflow:hidden;white-space:nowrap}
+.letter{display:inline-block;padding:0 .08em;opacity:.55}
+.letter.active{color:#ffd166;opacity:1;transform:scale(1.15)}
+.morseNow{text-align:center;font-size:1.25rem;color:#8ecae6;margin-top:8px;min-height:28px}
+.meterOuter{width:100%;height:28px;border-radius:999px;background:#0b141a;border:1px solid #577a91;overflow:hidden;margin-top:8px;position:relative}
+.meter{height:100%;width:0%;background:#ffd166;transition:width .04s linear}
+.thresholdLine{position:absolute;top:0;bottom:0;width:3px;background:#ef476f;left:20%}
+.row{display:flex;gap:10px;flex-wrap:wrap}
+.stat{background:#0b141a;border:1px solid #35556b;border-radius:8px;padding:8px;min-width:125px;flex:1}
+.stat b{display:block;color:#ffd166}
+.live{font-size:1.25rem;color:#ffd166}
+.small{font-size:.86rem;color:#b7d7e8;line-height:1.35}
+table{width:100%;border-collapse:collapse;font-size:.88rem}
+td{border-bottom:1px solid #35556b;padding:4px 6px}
+.badge{display:inline-block;padding:3px 8px;border-radius:999px;background:#0b141a;border:1px solid #577a91;color:#ffd166}
+</style>
+</head>
+<body>
+<header><h1>Morse Code Simulator v8 — Frequency-Based CW Decode</h1></header>
+<main>
+
+<section class="panel">
+<h2>Input Message</h2>
+<textarea id="inputText">SOS TEST MESSAGE</textarea>
+<div class="controls">
+<button id="convertBtn">Convert</button>
+<button id="playBtn">Play</button>
+<button id="stopBtn" class="danger">Stop</button>
+<button id="clearBtn" class="secondary">Clear</button>
+<label>Speed <input id="wpm" type="range" min="5" max="30" value="12"><span id="wpmVal">12</span> WPM</label>
+<label>Tone <input id="freq" type="range" min="400" max="900" value="650"><span id="freqVal">650</span> Hz</label>
+</div>
+<div class="status" id="status">Ready.</div>
+</section>
+
+<section class="panel"><h2>Message Window</h2><div id="messageBox" class="fixedMessageBox"></div></section>
+<section class="panel"><h2>Morse Code Output</h2><div id="morseOutput" class="outputBox"></div></section>
+
+<section class="panel">
+<h2>Playback — One Word at a Time</h2>
+<div id="wordWindow" class="wordWindow">READY</div>
+<div id="morseNow" class="morseNow"></div>
+<p class="small">Tone uses soft fade-in and fade-out to prevent clicks.</p>
+</section>
+
+<section class="panel">
+<h2>Listen and Decode Morse</h2>
+<div class="controls">
+<button id="listenBtn" class="good">Listen</button>
+<button id="stopListenBtn" class="danger">Stop Listen</button>
+<button id="autoCalBtn" class="secondary">Auto Calib.</button>
+<button id="clearDecodeBtn" class="secondary">Clear Decode</button>
+<button id="endLetterBtn" class="secondary">End Letter</button>
+</div>
+<div class="controls">
+<label>Listen Tone <input id="listenFreq" type="range" min="400" max="900" value="650"><span id="listenFreqVal">650</span> Hz</label>
+<label>Threshold <input id="threshold" type="range" min="1" max="100" value="22"><span id="thresholdVal">22</span></label>
+<label>Dot ms <input id="dotMs" type="range" min="40" max="250" value="100"><span id="dotVal">100</span></label>
+<label><input id="adaptiveTiming" type="checkbox" checked> Adaptive timing</label>
+</div>
+
+<div class="meterOuter"><div id="meter" class="meter"></div><div id="thresholdLine" class="thresholdLine"></div></div>
+
+<div class="row" style="margin-top:10px">
+<div class="stat"><b>Tone Strength</b><span id="strengthStat">0</span></div>
+<div class="stat"><b>Tone State</b><span id="stateStat">silent</span></div>
+<div class="stat"><b>Last Tone</b><span id="lastToneStat">0 ms</span></div>
+<div class="stat"><b>Est. Speed</b><span id="speedStat">-- WPM</span></div>
+<div class="stat"><b>Current Morse</b><span id="currentSymbolStat" class="live"></span></div>
+</div>
+
+<div class="status" id="listenStatus">Microphone off.</div>
+
+<h2>Decoded Text</h2>
+<div id="decodedText" class="outputBox"></div>
+<h2>Detected Morse</h2>
+<div id="detectedMorse" class="outputBox"></div>
+<p class="small">
+V8 listens for the selected CW tone frequency instead of only volume. Set Listen Tone to match the sending tone.
+For this app’s own player, keep Tone and Listen Tone the same. Use Auto Calib. while quiet, then play Morse.
+</p>
+</section>
+
+<section class="panel"><h2>Reference Chart</h2><div id="chart"></div></section>
+
+</main>
+
+<script>
+const MORSE={"A":".-","B":"-...","C":"-.-.","D":"-..","E":".","F":"..-.","G":"--.","H":"....","I":"..","J":".---","K":"-.-","L":".-..","M":"--","N":"-.","O":"---","P":".--.","Q":"--.-","R":".-.","S":"...","T":"-","U":"..-","V":"...-","W":".--","X":"-..-","Y":"-.--","Z":"--..","0":"-----","1":".----","2":"..---","3":"...--","4":"....-","5":".....","6":"-....","7":"--...","8":"---..","9":"----.",".":".-.-.-",",":"--..--","?":"..--..","'":".----.","!":"-.-.--","/":"-..-.","(":"-.--.",")":"-.--.-","&":".-...",":":"---...",";":"-.-.-.","=":"-...-","+":".-.-.","-":"-....-","_":"..--.-",'"':".-..-.","$":"...-..-","@":".--.-."};
+const REV=Object.fromEntries(Object.entries(MORSE).map(([k,v])=>[v,k]));
+
+const inputText=document.getElementById('inputText'),morseOutput=document.getElementById('morseOutput'),messageBox=document.getElementById('messageBox'),wordWindow=document.getElementById('wordWindow'),morseNow=document.getElementById('morseNow'),statusEl=document.getElementById('status'),wpm=document.getElementById('wpm'),wpmVal=document.getElementById('wpmVal'),freq=document.getElementById('freq'),freqVal=document.getElementById('freqVal');
+let audioCtx=null,playing=false,timers=[];
+function cleanText(){return inputText.value.toUpperCase().replace(/\s+/g,' ').trim()}
+function textToMorse(text){return text.split(' ').map(word=>word.split('').map(ch=>MORSE[ch]||'').filter(Boolean).join(' ')).join(' / ')}
+function updateAll(){const text=cleanText();messageBox.textContent=text||'(empty)';morseOutput.textContent=textToMorse(text)}
+function sleep(ms){return new Promise(resolve=>{const t=setTimeout(resolve,ms);timers.push(t)})}
+function stopPlayback(){playing=false;timers.forEach(clearTimeout);timers=[];statusEl.textContent='Stopped.'}
+function renderWord(word,activeIndex=-1){if(!word){wordWindow.textContent=' ';return}wordWindow.innerHTML='';[...word].forEach((ch,i)=>{const span=document.createElement('span');span.className='letter'+(i===activeIndex?' active':'');span.textContent=ch;wordWindow.appendChild(span)})}
+async function tone(ms){
+  if(!audioCtx) audioCtx=new(window.AudioContext||window.webkitAudioContext)();
+  const osc=audioCtx.createOscillator(),gain=audioCtx.createGain();
+  osc.frequency.value=Number(freq.value);osc.type='sine';osc.connect(gain);gain.connect(audioCtx.destination);
+  const now=audioCtx.currentTime,attack=0.014,release=0.04,volume=0.22,toneSeconds=Math.max(0.03,ms/1000);
+  gain.gain.cancelScheduledValues(now);gain.gain.setValueAtTime(0.00001,now);
+  gain.gain.linearRampToValueAtTime(volume,now+attack);
+  const releaseStart=now+Math.max(attack,toneSeconds-release);
+  gain.gain.setValueAtTime(volume,releaseStart);
+  gain.gain.linearRampToValueAtTime(0.00001,now+toneSeconds);
+  osc.start(now);osc.stop(now+toneSeconds+0.03);
+  await sleep(ms+40);
+}
+async function playMorse(){
+  stopPlayback();updateAll();playing=true;statusEl.textContent='Playing...';
+  const dot=1200/Number(wpm.value),dash=dot*3,elementGap=dot,letterGap=dot*3,wordGap=dot*7;
+  dotMs.value=Math.round(dot);dotVal.textContent=Math.round(dot);
+  const words=cleanText().split(' ').filter(Boolean);
+  for(let wi=0;wi<words.length&&playing;wi++){
+    const word=words[wi];renderWord(word,-1);await sleep(220);
+    for(let li=0;li<word.length&&playing;li++){
+      const ch=word[li],code=MORSE[ch];if(!code)continue;
+      renderWord(word,li);morseNow.textContent=ch+'  '+code;
+      for(let si=0;si<code.length&&playing;si++){await tone(code[si]==='.'?dot:dash);if(si<code.length-1)await sleep(elementGap)}
+      await sleep(letterGap);
+    }
+    renderWord(word,-1);morseNow.textContent='';await sleep(wordGap);
+  }
+  if(playing){statusEl.textContent='Finished.';wordWindow.textContent='DONE'}playing=false;
+}
+wpm.oninput=()=>{wpmVal.textContent=wpm.value;const d=Math.round(1200/Number(wpm.value));dotMs.value=d;dotVal.textContent=d};
+freq.oninput=()=>{freqVal.textContent=freq.value;listenFreq.value=freq.value;listenFreqVal.textContent=freq.value};
+document.getElementById('convertBtn').onclick=updateAll;document.getElementById('playBtn').onclick=playMorse;document.getElementById('stopBtn').onclick=stopPlayback;
+document.getElementById('clearBtn').onclick=()=>{inputText.value='';updateAll();wordWindow.textContent='READY';morseNow.textContent=''};
+inputText.addEventListener('input',updateAll);
+
+// Frequency receive using Goertzel detector
+let micStream=null,micCtx=null,processor=null,sourceNode=null,listening=false;
+let lastTone=false,toneStart=0,silenceStart=0,currentSymbol='',decoded='',strengthSmooth=0,dotSamples=[];
+const listenBtn=document.getElementById('listenBtn'),stopListenBtn=document.getElementById('stopListenBtn'),autoCalBtn=document.getElementById('autoCalBtn'),clearDecodeBtn=document.getElementById('clearDecodeBtn'),endLetterBtn=document.getElementById('endLetterBtn');
+const listenStatus=document.getElementById('listenStatus'),decodedText=document.getElementById('decodedText'),detectedMorse=document.getElementById('detectedMorse'),meter=document.getElementById('meter'),threshold=document.getElementById('threshold'),thresholdVal=document.getElementById('thresholdVal'),thresholdLine=document.getElementById('thresholdLine'),dotMs=document.getElementById('dotMs'),dotVal=document.getElementById('dotVal'),listenFreq=document.getElementById('listenFreq'),listenFreqVal=document.getElementById('listenFreqVal'),adaptiveTiming=document.getElementById('adaptiveTiming');
+const strengthStat=document.getElementById('strengthStat'),stateStat=document.getElementById('stateStat'),lastToneStat=document.getElementById('lastToneStat'),speedStat=document.getElementById('speedStat'),currentSymbolStat=document.getElementById('currentSymbolStat');
+
+threshold.oninput=()=>{thresholdVal.textContent=threshold.value;thresholdLine.style.left=Math.min(100,Number(threshold.value))+'%'};
+dotMs.oninput=()=>dotVal.textContent=dotMs.value;
+listenFreq.oninput=()=>listenFreqVal.textContent=listenFreq.value;
+thresholdLine.style.left=threshold.value+'%';
+
+function goertzelPower(samples, sampleRate, targetFreq){
+  const n=samples.length;
+  const k=Math.round(0.5 + (n*targetFreq/sampleRate));
+  const omega=(2*Math.PI*k)/n;
+  const cosine=Math.cos(omega);
+  const coeff=2*cosine;
+  let q0=0,q1=0,q2=0;
+  for(let i=0;i<n;i++){
+    q0=coeff*q1-q2+samples[i];
+    q2=q1;q1=q0;
+  }
+  const power=q1*q1+q2*q2-q1*q2*coeff;
+  let total=0;
+  for(let i=0;i<n;i++) total+=samples[i]*samples[i];
+  if(total<=0.000001) return 0;
+  return Math.min(100, Math.sqrt(power/total) * 22);
+}
+function setCurrentSymbol(s){currentSymbol=s;currentSymbolStat.textContent=s}
+function finishLetter(){
+  if(!currentSymbol)return;
+  const letter=REV[currentSymbol]||'?';
+  decoded+=letter;
+  decodedText.textContent=decoded;
+  detectedMorse.textContent+=currentSymbol+' ';
+  setCurrentSymbol('');
+}
+function addWordGap(){
+  finishLetter();
+  if(decoded&&!decoded.endsWith(' ')){decoded+=' ';decodedText.textContent=decoded;detectedMorse.textContent+='/ '}
+}
+function updateTimingFromDot(toneLen, symbol){
+  if(!adaptiveTiming.checked || symbol!=='洒DOT') return;
+}
+function addTone(toneLen){
+  const dot=Number(dotMs.value);
+  const symbol=toneLen < dot*2.15 ? '.' : '-';
+  if(symbol==='.' && toneLen>35 && toneLen<260 && adaptiveTiming.checked){
+    dotSamples.push(toneLen);
+    if(dotSamples.length>10) dotSamples.shift();
+    const avg=dotSamples.reduce((a,b)=>a+b,0)/dotSamples.length;
+    dotMs.value=Math.round(avg);
+    dotVal.textContent=dotMs.value;
+    speedStat.textContent=(1200/avg).toFixed(1)+' WPM';
+  }
+  setCurrentSymbol(currentSymbol+symbol);
+  lastToneStat.textContent=Math.round(toneLen)+' ms = '+symbol;
+  listenStatus.textContent='Detected '+(symbol==='.'?'DOT':'DASH')+' at '+Math.round(toneLen)+' ms';
+}
+function processToneState(toneNow){
+  const now=performance.now();
+  if(toneNow&&!lastTone){
+    const silenceLen=now-silenceStart;
+    const dot=Number(dotMs.value);
+    if(currentSymbol && silenceLen>dot*6.0) addWordGap();
+    else if(currentSymbol && silenceLen>dot*2.4) finishLetter();
+    toneStart=now;
+  }
+  if(!toneNow&&lastTone){
+    const toneLen=now-toneStart;
+    if(toneLen>20) addTone(toneLen);
+    silenceStart=now;
+  }
+  if(!toneNow&&currentSymbol){
+    const silenceLen=now-silenceStart;
+    const dot=Number(dotMs.value);
+    if(silenceLen>dot*7.0) addWordGap();
+    else if(silenceLen>dot*3.3) finishLetter();
+  }
+  lastTone=toneNow;
+}
+async function startListening(){
+  try{
+    stopListening(false);
+    micStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+    micCtx=new(window.AudioContext||window.webkitAudioContext)();
+    sourceNode=micCtx.createMediaStreamSource(micStream);
+    processor=micCtx.createScriptProcessor(2048,1,1);
+    sourceNode.connect(processor);
+    processor.connect(micCtx.destination);
+    listening=true;lastTone=false;toneStart=performance.now();silenceStart=performance.now();strengthSmooth=0;
+    listenStatus.textContent='Listening for '+listenFreq.value+' Hz tone.';
+    processor.onaudioprocess=(e)=>{
+      if(!listening)return;
+      const input=e.inputBuffer.getChannelData(0);
+      const strength=goertzelPower(input,micCtx.sampleRate,Number(listenFreq.value));
+      strengthSmooth=strengthSmooth*0.72+strength*0.28;
+      const scaled=Math.min(100,Math.round(strengthSmooth));
+      const toneNow=scaled>=Number(threshold.value);
+      meter.style.width=scaled+'%';
+      strengthStat.textContent=scaled;
+      stateStat.textContent=toneNow?'TONE':'silent';
+      processToneState(toneNow);
+    };
+  }catch(err){listenStatus.textContent='Microphone blocked or unavailable: '+err.message}
+}
+function stopListening(show=true){
+  listening=false;
+  if(processor){try{processor.disconnect()}catch(e){} processor=null}
+  if(sourceNode){try{sourceNode.disconnect()}catch(e){} sourceNode=null}
+  if(micStream){micStream.getTracks().forEach(t=>t.stop());micStream=null}
+  if(micCtx){try{micCtx.close()}catch(e){} micCtx=null}
+  meter.style.width='0%';stateStat.textContent='silent';
+  if(show)listenStatus.textContent='Microphone off.';
+}
+function clearDecode(){
+  decoded='';setCurrentSymbol('');decodedText.textContent='';detectedMorse.textContent='';dotSamples=[];
+  speedStat.textContent='-- WPM';listenStatus.textContent=listening?'Listening.':'Microphone off.';
+}
+async function autoCalibrate(){
+  if(!listening){listenStatus.textContent='Start Listen first, then Auto Calib.';return}
+  listenStatus.textContent='Calibrating for 2 seconds. Keep quiet.';
+  let vals=[];const start=performance.now();
+  const oldHandler=processor.onaudioprocess;
+  processor.onaudioprocess=(e)=>{
+    const input=e.inputBuffer.getChannelData(0);
+    const strength=goertzelPower(input,micCtx.sampleRate,Number(listenFreq.value));
+    vals.push(strength);
+    const scaled=Math.min(100,Math.round(strength));
+    meter.style.width=scaled+'%';strengthStat.textContent=scaled;
+    if(performance.now()-start>2000){
+      vals.sort((a,b)=>a-b);
+      const base=vals[Math.floor(vals.length*.9)]||2;
+      const newTh=Math.min(100,Math.max(4,Math.round(base+10)));
+      threshold.value=newTh;thresholdVal.textContent=newTh;thresholdLine.style.left=Math.min(100,newTh)+'%';
+      listenStatus.textContent='Calibrated. Threshold set to '+newTh+'.';
+      processor.onaudioprocess=oldHandler;
+    }
+  };
+}
+listenBtn.onclick=startListening;stopListenBtn.onclick=()=>stopListening(true);clearDecodeBtn.onclick=clearDecode;autoCalBtn.onclick=autoCalibrate;endLetterBtn.onclick=finishLetter;
+
+function buildChart(){const keys=Object.keys(MORSE);let html='<table>';for(let i=0;i<keys.length;i+=4){html+='<tr>';for(let j=0;j<4;j++){const k=keys[i+j];html+=k?`<td><b>${k}</b> &nbsp; ${MORSE[k]}</td>`:'<td></td>'}html+='</tr>'}html+='</table>';document.getElementById('chart').innerHTML=html}
+buildChart();updateAll();
+</script>
+</body>
+</html>
